@@ -1,0 +1,23 @@
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+.pytest_cache/
+*.zip
+data/
+
+# Experiment tracking and local databases
+mlruns/
+mlartifacts/
+*.db
+*.sqlite
+*.sqlite3
+*.log
+
+# Local development
+venv/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/

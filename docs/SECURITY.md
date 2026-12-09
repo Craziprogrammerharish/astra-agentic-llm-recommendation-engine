@@ -1,0 +1,2 @@
+# Security
+No browser API key field. Configure GROQ_API_KEY in host secrets or local .env for Docker Compose. Never commit secrets. Public requests are limited by peer IP and global rolling request count, with two concurrent requests. No forwarded IP headers are trusted by application code. In-memory limits reset on restart; use a shared gateway for production. Provider charges remain possible; configure provider-side limits or omit the key. No raw Groq error body is returned. Do not submit confidential tasks; tasks are sent to the inference provider when configured.

@@ -1,0 +1,11 @@
+services:
+  astra:
+    build: .
+    ports:
+      - '127.0.0.1:7860:7860'
+    env_file: .env
+    restart: unless-stopped
+    volumes:
+      - astra_data:/app/data
+volumes:
+  astra_data:
