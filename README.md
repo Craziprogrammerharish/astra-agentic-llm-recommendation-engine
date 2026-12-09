@@ -1,38 +1,249 @@
----
-title: ASTRA AI
-sdk: docker
-app_port: 7860
----
 # ASTRA AI
-HARISH — GEN AI ENGINEER | FDE | PROGRAMMER
 
-Open-source-ready model discovery dashboard using FastAPI, LangGraph and MCP. No visitor API keys or local models required. License metadata filtering does not prove full open-source AI compliance.
+An agentic LLM recommendation engine for task-aware model discovery,
+constraint-based selection, and inference cost estimation.
 
-## Local Docker
-Copy `.env.example` to `.env`, set GROQ_API_KEY privately (optional), then `docker compose up --build`. Open http://localhost:7860. Without a key, keyword fallback is available. Docker Compose loads .env; plain Python does not.
+[![CI](https://github.com/Craziprogrammerharish/astra-agentic-llm-recommendation-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/Craziprogrammerharish/astra-agentic-llm-recommendation-engine/actions)
+[![Python](https://img.shields.io/badge/Python-3.11-blue)](https://www.python.org/)
+[![License](https://img.shields.io/github/license/Craziprogrammerharish/astra-agentic-llm-recommendation-engine)](LICENSE)
 
-## Local Python (PowerShell)
-```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-$env:GROQ_API_KEY = Read-Host 'Groq key (optional)'
-.\.venv\Scripts\python.exe -m uvicorn app:app --host 127.0.0.1 --port 7860
+**[Live demo](https://astra-agentic-llm-recommendation-engine.onrender.com/)** |
+**[System design](docs/SYSTEM_DESIGN.md)** |
+**[Quickstart](#quickstart)**
+
+## Overview
+
+ASTRA AI helps developers identify suitable language models based on
+task requirements, licensing, inference pricing, context length,
+and tool-calling capabilities.
+
+The system combines live model discovery, deterministic filtering,
+metadata verification, and LLM-assisted ranking through a LangGraph
+workflow with MCP-based tool integration.
+
+The public demo requires neither visitor API credentials nor local
+model downloads.
+
+## Features
+
+- Live model discovery through OpenRouter.
+- Model metadata and license verification through Hugging Face.
+- Task-aware ranking using Groq-hosted LLM inference.
+- Constraint-based filtering and inference cost estimation.
+- Structured output validation, deterministic fallback, and recovery.
+- Agent-level telemetry, token monitoring, and user feedback.
+- Optional Langfuse tracing and MLflow experiment tracking.
+- JSON export and REST API access.
+
+## Architecture
+
+```mermaid
+flowchart TD
+    U[Web Interface] --> A[FastAPI]
+    A --> D[Discovery]
+    D --> P[Preparation and Verification]
+    P --> R[LLM Ranking]
+    R --> E{Evaluation}
+    E -->|Pass| F[Finish]
+    E -->|First Failure| H[Recovery]
+    H --> E
+    E -->|Failure After Recovery| F
+    F --> A
+
+    D -. MCP .-> O[OpenRouter]
+    P -. MCP .-> HF[Hugging Face]
+    R -.-> G[Groq]
+    A --> DB[(SQLite)]
+    R -. Optional .-> LF[Langfuse]
 ```
-## Publish
-Create an empty public GitHub repository and push this folder (never .env). Create a Docker Hugging Face Space, add GROQ_API_KEY as a Space secret, and push the same source to its repository. The Space README metadata specifies port 7860. Hosting availability and costs depend on the platform. No deployment is performed by this archive.
 
-## Design
-[HLD](docs/SYSTEM_DESIGN.md) · [LLD](docs/LLD.md) · [Workflow](docs/WORKFLOW.md) · [Prompts](docs/PROMPTS.md) · [Security](docs/SECURITY.md)
+The workflow consists of six LangGraph nodes. Ranking is LLM-powered;
+the remaining nodes use deterministic logic and external tools.
+
+### Design decisions
+
+| Component | Rationale |
+|---|---|
+| LangGraph | Explicit state management and conditional execution |
+| MCP | Decoupled tool integration |
+| Hybrid ranking | Deterministic constraints before LLM inference |
+| Hosted inference | No local GPU or model download requirements |
+| Deterministic recovery | Bounded recovery without repeated LLM calls |
+| SQLite | Lightweight telemetry persistence |
+| FastAPI | Typed request validation and API delivery |
+| Docker | Reproducible deployment |
+
+## Performance
+
+Observed during the first successful cloud execution on
+December 9, 2026.
+
+| Metric | Result |
+|---|---:|
+| Models discovered | 476 |
+| Recommendations | 5 |
+| Router tokens | 2,708 |
+| End-to-end latency | 16.4 s |
+| Discovery | 7.01 s |
+| Verification | 7.99 s |
+| LLM ranking | 0.95 s |
+| Valid model IDs | 100% |
+| License allowlist compliance | 100% |
+| Duplicate recommendations | 0 |
+| Fallback | Not required |
+| Automated tests | 8/8 passed |
+
+These results represent a single cloud execution, not a
+sustained performance or recommendation accuracy benchmark.
+
+Discovery and verification account for most of the observed latency.
+
+## Evaluation and observability
+
+Online evaluation validates model identities, license compliance,
+duplicate recommendations, and structural correctness.
+
+Offline ranking evaluation supports Precision@K, Recall@K, MRR,
+and NDCG, with optional MLflow experiment tracking.
+
+Application telemetry includes:
+
+- Node-level latency and router token consumption.
+- Success, fallback, and recovery rates.
+- P50 and P95 latency.
+- User feedback and acceptance rate.
+
+Langfuse tracing was verified locally. MLflow integration was
+verified using synthetic evaluation cases.
+
+Public cloud tracing is disabled pending privacy and quota review.
+
+## Quickstart
+
+### Prerequisites
+
+- Docker and Docker Compose
+- Groq API key
+
+### Installation
+
+```bash
+git clone https://github.com/Craziprogrammerharish/astra-agentic-llm-recommendation-engine.git
+
+cd astra-agentic-llm-recommendation-engine
+```
+
+Create `.env` from `.env.example` and configure:
+
+```dotenv
+GROQ_API_KEY=your_groq_api_key
+DEMO_DAILY_REQUESTS=1111
+LANGSMITH_TRACING=false
+```
+
+Start the application:
+
+```bash
+docker compose up --build -d
+```
+
+Open http://localhost:7860.
+
+### Testing
+
+```bash
+python -m pip install -r requirements.txt
+python -m pip install pytest
+python -m pytest -v
+```
+
+### Offline evaluation
+
+```bash
+python -m pip install -r requirements-eval.txt
+python evaluate_offline.py labels.jsonl --mlflow --k 5
+```
+
+The evaluation dataset must contain predicted and relevant model IDs.
+
+## API
+
+| Method | Endpoint |
+|---|---|
+| GET | `/health` |
+| POST | `/api/recommend` |
+| GET | `/api/summary` |
+| GET | `/api/metrics` |
+| POST | `/api/feedback` |
+
+Example recommendation request:
+
+```json
+{
+  "task": "Recommend models for agentic AI and Python coding",
+  "strict": true,
+  "free_only": true,
+  "tools_only": true,
+  "input_tokens": 1000,
+  "output_tokens": 500,
+  "min_context": 32000
+}
+```
+
+Interactive API documentation: http://localhost:7860/docs
+
+## Technology stack
+
+Python, FastAPI, LangGraph, MCP, Groq, OpenRouter, Hugging Face,
+SQLite, Langfuse, MLflow, Pytest, Docker, GitHub Actions, and Render.
+
+## Documentation
+
+- [System design](docs/SYSTEM_DESIGN.md)
+- [Low-level design](docs/LLD.md)
+- [Workflow](docs/WORKFLOW.md)
+- [Prompt engineering](docs/PROMPTS.md)
+- [Security](docs/SECURITY.md)
+
+## Deployment
+
+ASTRA AI is deployed on Render using Docker, with GitHub Actions
+for continuous integration.
+
+The application implements request validation, concurrency limits,
+request budgets, environment-based credential management, and
+non-root container execution.
+
+**Live application:** https://astra-agentic-llm-recommendation-engine.onrender.com/
 
 ## Limitations
-Request limits are in memory and not a hard billing cap. No live benchmark integration, persistent sessions, or verified billing. Router selection uses two preferred model IDs from the live catalog. No automatic retry across routers. Live provider and Docker testing required. MIT license applies to project code only, not external models.
 
-## V2 evaluation and recovery
-Six graph nodes: discovery, preparation, ranking, evaluation, healing, finish. Evaluation checks IDs, uniqueness and license compliance; one deterministic repair pass is allowed. No extra LLM call for repair. Existing router fallback remains. SQLite stores anonymous successful pipeline runs and one feedback vote per run; failures before graph completion are not recorded. Local Docker uses a named volume; cloud persistence depends on hosting storage. Dashboard uses native browser bars, not an external chart dependency. Offline ranking metric functions require human-labelled relevance sets; no benchmark claims. Feedback is collected but not automatically used for training. No Langfuse or Neo4j integration in this release.
+- Recommendations are based on metadata and LLM-assisted ranking,
+  not direct task-specific model benchmarks.
+- Published inference pricing does not represent actual billing.
+- External provider availability and quotas apply.
+- Free hosting is subject to cold starts.
+- Telemetry storage and process-local request counters may reset.
+- Permissive model licenses do not establish full open-source AI compliance.
 
-## Observability and evaluation
-The local dashboard reports the latest 100 admitted pipeline runs (including pipeline exceptions), observed tokens, latency percentiles, success, fallback and feedback. Rate-limited requests are excluded. Langfuse v3 is optional: set LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY and LANGFUSE_BASE_URL in .env or deployment secrets. Traces contain node names, status and router usage, not user task text. SDK delivery is best effort. The local dashboard works without Langfuse.
-Offline evaluation: create JSONL with one object per case containing `predicted` (ranked model IDs) and `relevant` (human-labelled relevant model IDs). Run `python evaluate_offline.py labels.jsonl`. Optional MLflow experiment tracking: `pip install -r requirements-eval.txt`, then `python evaluate_offline.py labels.jsonl --mlflow` and `mlflow ui`. No labelled dataset or actual fine-tuning is claimed. Router billing and account quota are not inferred from catalog prices.
+## Contributing
 
-## V4 — recommendation workspace
-Hard filters: zero published token price, maximum estimated token charge, context size and tool calling. Results include published input/output prices, estimated request cost, context/output limits, model ID, publisher namespace, catalog description, modalities, supported parameters, optional upstream parameter count/architecture, repository access flag, source links and catalog retrieval time. Unknown metadata is not fabricated. See `docs/SYSTEM_DESIGN.md` and `docs/LLD.md`. Existing Langfuse and optional offline MLflow integrations retained. No Neo4j, RAG or fine-tuning dependency. Free token pricing does not guarantee unlimited free usage.
+Issues and pull requests are welcome. Changes should include
+relevant tests and documentation.
+
+## License
+
+See [LICENSE](LICENSE).
+
+## Author
+
+**Harish B** — Generative AI Engineer | FDE | Programmer
+
+[LinkedIn](https://www.linkedin.com/in/harish-joy/) ·
+[GitHub](https://github.com/Craziprogrammerharish) ·
+[X](https://x.com/Harish1_8_) ·
+[Email](mailto:harish1309159@gmail.com)
+
+---
+
+Discover. Recommend. Evaluate. Optimize.
